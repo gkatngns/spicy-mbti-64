@@ -1,0 +1,637 @@
+// 0. Google Sheets Web App Endpoint
+const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbxIB1hXde6stBKS17qrvG2MbRtKjku-ALNpZs51-a-WHYzyzweTOzJUkn0UX4jgwg8g/exec";
+
+// 1. State
+let currentMode = 'friend'; // 'friend' | 'work'
+let participantName = '';
+let currentIdx = 0;
+let answers = []; // stores +2, +1, -1, -2 per question
+let myCode = '';
+let axisResults = [];
+let overallClarity = 0;
+
+// Host Dashboard State
+let hostMode = 'friend';
+let hostParticipants = [];
+let hostPollTimer = null;
+
+const AXES_META = [
+  { key: 'EI', label: '에너지 방향', left: 'E', right: 'I' },
+  { key: 'SN', label: '정보 처리', left: 'S', right: 'N' },
+  { key: 'TF', label: '판단 기준', left: 'T', right: 'F' },
+  { key: 'JP', label: '실행 양식', left: 'J', right: 'P' },
+  { key: 'AO', label: '멘탈/자기확신', left: 'A', right: 'O' },
+  { key: 'HC', label: '소통/대인관계', left: 'H', right: 'C' }
+];
+
+// Init Partner Dropdown
+const MBTI_LIST = Object.keys(BASE_DESC);
+const pSelect = document.getElementById('partner-mbti');
+MBTI_LIST.forEach(m => {
+  const opt = document.createElement('option');
+  opt.value = m;
+  opt.textContent = m;
+  pSelect.appendChild(opt);
+});
+
+// Clear name error on input
+const nameInputEl = document.getElementById('participant-name');
+if (nameInputEl) {
+  nameInputEl.addEventListener('input', () => {
+    nameInputEl.classList.remove('invalid');
+    document.getElementById('name-error').classList.add('hidden');
+  });
+}
+
+function setMode(mode) {
+  currentMode = mode;
+  document.getElementById('btn-mode-friend').classList.toggle('active', mode === 'friend');
+  document.getElementById('btn-mode-work').classList.toggle('active', mode === 'work');
+}
+
+function startQuiz() {
+  const input = document.getElementById('participant-name');
+  const err = document.getElementById('name-error');
+  const trimmed = input.value.trim();
+
+  if (!trimmed) {
+    input.classList.add('invalid');
+    err.classList.remove('hidden');
+    input.focus();
+    return;
+  }
+
+  participantName = trimmed;
+  currentIdx = 0;
+  answers = [];
+  document.getElementById('start-screen').classList.add('hidden');
+  document.getElementById('quiz-screen').classList.remove('hidden');
+  renderQuestion('next');
+}
+
+function renderQuestion(direction) {
+  const q = QUESTIONS[currentIdx];
+  document.getElementById('progress-bar').style.width = `${((currentIdx + 1) / QUESTIONS.length) * 100}%`;
+  document.getElementById('q-counter').textContent = `${currentIdx + 1} / ${QUESTIONS.length}`;
+  document.getElementById('q-axis-label').textContent = q.label;
+  document.getElementById('q-text').textContent = q.q;
+  document.getElementById('sit-a').textContent = q.a.t;
+  document.getElementById('sit-b').textContent = q.b.t;
+  document.getElementById('back-btn').style.visibility = currentIdx === 0 ? 'hidden' : 'visible';
+
+  const prevVal = answers[currentIdx];
+  document.getElementById('scale-p2').classList.toggle('selected', prevVal === 2);
+  document.getElementById('scale-p1').classList.toggle('selected', prevVal === 1);
+  document.getElementById('scale-n1').classList.toggle('selected', prevVal === -1);
+  document.getElementById('scale-n2').classList.toggle('selected', prevVal === -2);
+
+  const stage = document.getElementById('q-stage');
+  stage.classList.remove('slide-next', 'slide-prev');
+  void stage.offsetWidth;
+  stage.classList.add(direction === 'prev' ? 'slide-prev' : 'slide-next');
+}
+
+function answerScore(score) {
+  answers[currentIdx] = score;
+  currentIdx++;
+  if (currentIdx < QUESTIONS.length) {
+    renderQuestion('next');
+  } else {
+    finishQuiz();
+  }
+}
+
+function prevQuestion() {
+  if (currentIdx > 0) {
+    currentIdx--;
+    renderQuestion('prev');
+  }
+}
+
+function finishQuiz() {
+  axisResults = AXES_META.map(meta => {
+    const indices = [];
+    QUESTIONS.forEach((q, idx) => {
+      if (q.axis === meta.key) indices.push(idx);
+    });
+
+    const sum = indices.reduce((acc, idx) => acc + (answers[idx] || 0), 0);
+    const firstScore = answers[indices[0]] || 1;
+    const isTie = sum === 0;
+    const isLeft = isTie ? firstScore > 0 : sum > 0;
+    const winner = isLeft ? meta.left : meta.right;
+    const clarity = isTie ? 51 : Math.round(50 + (Math.abs(sum) / 10) * 50);
+
+    return {
+      key: meta.key,
+      label: meta.label,
+      left: meta.left,
+      right: meta.right,
+      sum,
+      isTie,
+      isLeft,
+      winner,
+      clarity,
+      leftPct: isLeft ? clarity : 100 - clarity,
+      rightPct: isLeft ? 100 - clarity : clarity
+    };
+  });
+
+  const base = axisResults.slice(0, 4).map(r => r.winner).join('');
+  const ext = axisResults.slice(4, 6).map(r => r.winner).join('');
+  myCode = `${base}-${ext}`;
+  overallClarity = Math.round(axisResults.reduce((acc, r) => acc + r.clarity, 0) / axisResults.length);
+
+  const scoresPayload = {};
+  axisResults.forEach(r => {
+    scoresPayload[r.key] = r.sum;
+  });
+
+  const payload = {
+    name: participantName,
+    mode: currentMode,
+    code: myCode,
+    scores: scoresPayload,
+    clarity: overallClarity
+  };
+
+  document.getElementById('quiz-screen').classList.add('hidden');
+  document.getElementById('result-screen').classList.remove('hidden');
+  renderResult();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  // Background POST to Google Sheets
+  submitResultToSheet(payload);
+}
+
+async function submitResultToSheet(payload) {
+  const statusEl = document.getElementById('sync-status');
+  statusEl.classList.remove('error');
+  statusEl.textContent = '📡 모임 보드 전송 중...';
+
+  try {
+    const res = await fetch(SHEET_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(payload)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    statusEl.textContent = '✅ 모임 보드 등록 완료';
+  } catch (err) {
+    console.warn('Sheet POST failed:', err);
+    statusEl.classList.add('error');
+    statusEl.textContent = '⚠️ 보드 전송 지연 (결과는 정상)';
+  }
+}
+
+function switchResultMode(mode) {
+  currentMode = mode;
+  renderResult();
+  if (!document.getElementById('match-output').classList.contains('hidden')) {
+    calcMatch();
+  }
+}
+
+function getClarityBadge(clarity) {
+  if (clarity >= 85) return { text: '🔥 극강 찐', cls: 'strong' };
+  if (clarity >= 65) return { text: '✅ 뚜렷함', cls: 'clear' };
+  return { text: '⚖️ 경계선(하이브리드)', cls: 'borderline' };
+}
+
+function renderClarityChart() {
+  const list = document.getElementById('clarity-list');
+  list.innerHTML = '';
+
+  axisResults.forEach(r => {
+    const badge = getClarityBadge(r.clarity);
+    const item = document.createElement('div');
+    item.className = 'clarity-item';
+
+    const fillWidth = r.clarity - 50;
+    const fillLeft = r.isLeft ? (100 - r.clarity) : 50;
+    const dotLeft = r.isLeft ? (100 - r.clarity) : r.clarity;
+
+    item.innerHTML = `
+      <div class="clarity-head">
+        <span class="clarity-axis-name">${r.label}${r.isTie ? ' (대표문항 판정)' : ''}</span>
+        <span class="clarity-status ${badge.cls}">${badge.text}</span>
+      </div>
+      <div class="clarity-bar-row">
+        <span class="clarity-side ${r.isLeft ? 'win-a' : ''}">${r.left} ${r.leftPct}%</span>
+        <div class="clarity-track">
+          <div class="clarity-center-tick"></div>
+          <div class="clarity-fill ${r.isLeft ? 'fill-a' : 'fill-b'}" style="left:${fillLeft}%; width:${fillWidth}%;"></div>
+          <div class="clarity-dot ${r.isLeft ? '' : 'dot-b'}" style="left:${dotLeft}%;"></div>
+        </div>
+        <span class="clarity-side right ${!r.isLeft ? 'win-b' : ''}">${r.rightPct}% ${r.right}</span>
+      </div>
+    `;
+    list.appendChild(item);
+  });
+}
+
+function renderResult() {
+  const [base, ext] = myCode.split('-');
+  const tier = TIERS.find(t => t.types.includes(myCode)) || TIERS[0];
+
+  document.getElementById('res-user-name').textContent = participantName || '참여자';
+  document.getElementById('res-tier-badge').textContent = `${tier.name} (${tier.pct})`;
+  document.getElementById('res-mode-label').textContent = currentMode === 'friend' ? '🍻 친구/동창 모드' : '💼 직장 동료 모드';
+  document.getElementById('res-code').textContent = myCode;
+  document.getElementById('res-title').textContent = EXT_DESC[ext].title;
+  document.getElementById('res-clarity-summary').textContent = `종합 성향 명확도 ${overallClarity}% · 6개 축 정밀 분석`;
+  document.getElementById('res-roast').textContent = BASE_DESC[base][currentMode];
+  document.getElementById('res-ext-desc').textContent = EXT_DESC[ext][currentMode];
+
+  document.getElementById('res-btn-friend').classList.toggle('active', currentMode === 'friend');
+  document.getElementById('res-btn-work').classList.toggle('active', currentMode === 'work');
+
+  const tags = [
+    base[0] === 'E' ? '#외향에너지' : '#내향충전',
+    base[1] === 'S' ? '#현실감각' : '#상상직관',
+    base[2] === 'T' ? '#이성팩트' : '#감성공감',
+    base[3] === 'J' ? '#계획통제' : '#즉흥유연',
+    ext[0] === 'A' ? '#강철멘탈' : '#과몰입신중',
+    ext[1] === 'H' ? '#평화조화' : '#직설효율'
+  ];
+  document.getElementById('res-tags').innerHTML = tags.map(t => `<span class="tag">${t}</span>`).join('');
+
+  renderClarityChart();
+
+  const pWrap = document.getElementById('pyramid-wrap');
+  pWrap.innerHTML = '';
+  TIERS.forEach(t => {
+    const isMe = t.types.includes(myCode);
+    const row = document.createElement('div');
+    row.className = 'p-row' + (isMe ? ' my-tier' : '');
+    row.style.background = t.color;
+    row.style.width = t.width;
+    row.innerHTML = `<span class="p-row-name">${t.name}</span>${isMe ? `<span class="p-me-badge">👈 나 (${myCode})</span>` : `<span class="p-row-pct">${t.pct}</span>`}`;
+    pWrap.appendChild(row);
+  });
+}
+
+// Save Result Card as PNG via html2canvas
+async function saveResultCard() {
+  const btn = document.getElementById('save-card-btn');
+  const card = document.getElementById('capture-card');
+  if (typeof html2canvas !== 'function') {
+    alert('이미지 저장 라이브러리를 불러오는 중입니다. 잠시 후 다시 시도해 주세요.');
+    return;
+  }
+
+  const originalText = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ 카드 이미지 생성 중...';
+
+  try {
+    const canvas = await html2canvas(card, {
+      backgroundColor: '#090d16',
+      scale: 2,
+      useCORS: true
+    });
+    const link = document.createElement('a');
+    link.download = `MBTI64_${myCode}_${currentMode}.png`;
+    link.href = canvas.toDataURL('image/png');
+    link.click();
+
+    btn.textContent = '✅ 저장 완료!';
+    setTimeout(() => {
+      btn.textContent = originalText;
+      btn.disabled = false;
+    }, 1800);
+  } catch (err) {
+    console.error(err);
+    btn.textContent = originalText;
+    btn.disabled = false;
+    alert('이미지 저장 중 오류가 발생했습니다.');
+  }
+}
+
+// Shared 6-Axis Weighted Compatibility Core (Preserved)
+function computeMatchPair(codeA, codeB, mode) {
+  const me = codeA.replace('-', '');
+  const pt = codeB.replace('-', '');
+
+  const W = mode === 'friend'
+    ? { EI: 1.3, SN: 1.0, TF: 1.3, JP: 0.9, AO: 1.0, HC: 1.2 }
+    : { EI: 0.9, SN: 1.2, TF: 1.0, JP: 1.4, AO: 1.0, HC: 1.3 };
+
+  let pos = 0, neg = 0, maxPos = 0, maxNeg = 0;
+  const details = [];
+
+  const add = (axis, p, n, msg) => {
+    const w = W[axis];
+    pos += p * w; neg += n * w;
+    maxPos += 20 * w; maxNeg += 25 * w;
+    details.push(msg);
+  };
+
+  if (me[0] === pt[0]) add('EI', 15, 5, `[E/I 일치] 노는 텐션과 충전 타이밍이 비슷함`);
+  else add('EI', 10, 15, `[E/I 다름] 한 명은 더 놀자고 하고 한 명은 집에 가고 싶음`);
+
+  if (me[1] === pt[1]) add('SN', 20, 5, `[S/N 일치] 대화 주파수가 잘 맞고 이해가 빠름`);
+  else add('SN', 10, 20, `[S/N 다름] 현실 얘기 vs 뜬구름 얘기로 가끔 평행선`);
+
+  if (me[2] === pt[2]) add('TF', 15, 5, `[T/F 일치] 위로 방식과 판단 기준이 비슷해 오해 적음`);
+  else add('TF', 10, 25, `[T/F 충돌] 해결책 팩트폭격 vs 감정 공감 요구로 최대 갈등 구간`);
+
+  if (me[3] === pt[3]) add('JP', 15, 5, `[J/P 일치] 약속 시간·일정 관리 스타일이 맞아 편안함`);
+  else add('JP', 15, 20, `[J/P 충돌] 계획표 강박 vs 즉흥 본능의 환장 콜라보`);
+
+  if (me[4] === 'A' && pt[4] === 'A') add('AO', 15, 10, `[A-A] 서로 쿨해서 뒤끝은 없는데 고집 싸움하면 안 짐`);
+  else if (me[4] === 'O' && pt[4] === 'O') add('AO', 15, 20, `[O-O] 서로 속마음은 잘 아는데 같이 있으면 불안/과몰입 증폭`);
+  else add('AO', 20, 20, `[A-O] A가 O를 진정시켜 주지만, O는 A를 너무 무심하다고 서운해함`);
+
+  if (me[5] === 'H' && pt[5] === 'H') add('HC', 20, 5, `[H-H] 평화 그 자체. 단, 둘이 메뉴 고르는 데 30분 걸림`);
+  else if (me[5] === 'C' && pt[5] === 'C') add('HC', 15, 25, `[C-C] 효율 최강. 근데 의견 갈리면 뼈도 못 추리게 싸움`);
+  else add('HC', 15, 20, `[H-C] H가 C의 직설 화법에 은근히 내상 입는 구도`);
+
+  const posPct = Math.min(99, Math.max(15, Math.round((pos / maxPos) * 100)));
+  const negPct = Math.min(99, Math.max(10, Math.round((neg / maxNeg) * 100)));
+
+  return { posPct, negPct, details };
+}
+
+function calcMatch() {
+  const partnerCode = `${document.getElementById('partner-mbti').value}-${document.getElementById('partner-ext').value}`;
+  const { posPct, negPct, details } = computeMatchPair(myCode, partnerCode, currentMode);
+
+  const output = document.getElementById('match-output');
+  const posBar = document.getElementById('pos-bar');
+  const negBar = document.getElementById('neg-bar');
+  const posVal = document.getElementById('pos-val');
+  const negVal = document.getElementById('neg-val');
+
+  let verdict = '';
+  if (currentMode === 'friend') {
+    if (posPct >= 75 && negPct <= 45) verdict = `🏆 [${myCode} × ${partnerCode}] 찐친 확정! 밤새 술 마셔도 싸울 일 없는 천생연분 모임 메이트.`;
+    else if (posPct >= 65 && negPct >= 60) verdict = `💥 [${myCode} × ${partnerCode}] 애증의 톰과 제리! 만나면 티격태격하는데 묘하게 계속 붙어 다님.`;
+    else if (negPct >= 65) verdict = `🚨 [${myCode} × ${partnerCode}] 1박 2일 여행 가면 2일 차 아침에 절교각. 딱 2시간짜리 카페 모임 권장.`;
+    else verdict = `🙂 [${myCode} × ${partnerCode}] 무난하게 어울리는 사이. 서로 선만 안 넘으면 오래 감.`;
+  } else {
+    if (posPct >= 75 && negPct <= 45) verdict = `🏆 [${myCode} × ${partnerCode}] 환상의 업무 파트너! 같은 프로젝트 배정되면 야근이 줄어듦.`;
+    else if (posPct >= 65 && negPct >= 60) verdict = `⚡ [${myCode} × ${partnerCode}] 아이디어 회의 땐 최고인데 마감 3일 전부터 서로 뒷목 잡는 조합.`;
+    else if (negPct >= 65) verdict = `🚨 [${myCode} × ${partnerCode}] 보고 방식부터 일정까지 극상극. 메신저 오해 주의, 회의록 필수.`;
+    else verdict = `💼 [${myCode} × ${partnerCode}] 깔끔한 비즈니스 관계. 역할 분담만 명확하면 트러블 없음.`;
+  }
+
+  document.getElementById('match-comment').textContent = verdict;
+  document.getElementById('match-details').innerHTML = details.map(d => `<li>${d}</li>`).join('');
+
+  output.classList.remove('hidden');
+  posBar.style.transition = 'none';
+  negBar.style.transition = 'none';
+  posBar.style.width = '0%';
+  negBar.style.width = '0%';
+  posVal.textContent = `${posPct}%`;
+  negVal.textContent = `${negPct}%`;
+
+  void posBar.offsetWidth;
+
+  requestAnimationFrame(() => {
+    posBar.style.transition = '';
+    negBar.style.transition = '';
+    posBar.style.width = `${posPct}%`;
+    negBar.style.width = `${negPct}%`;
+  });
+}
+
+/* =========================================
+   HOST DASHBOARD (?mode=host)
+   ========================================= */
+const DEMO_PARTICIPANTS = [
+  { name: '김민수', mode: 'friend', code: 'ENTP-AC', scores: { EI: 6, SN: -6, TF: 8, JP: -4, AO: 4, HC: -6 }, clarity: 80 },
+  { name: '박지은', mode: 'friend', code: 'ISFJ-OH', scores: { EI: -4, SN: 6, TF: -8, JP: 8, AO: -6, HC: 8 }, clarity: 83 },
+  { name: '이도현', mode: 'work', code: 'INTJ-OC', scores: { EI: -8, SN: -8, TF: 10, JP: 6, AO: -4, HC: -8 }, clarity: 87 },
+  { name: '최수진', mode: 'friend', code: 'ENFP-AH', scores: { EI: 8, SN: -4, TF: -6, JP: -8, AO: 6, HC: 6 }, clarity: 82 },
+  { name: '정우성', mode: 'work', code: 'ESTJ-AC', scores: { EI: 4, SN: 8, TF: 6, JP: 10, AO: 8, HC: -4 }, clarity: 83 },
+  { name: '한소희', mode: 'friend', code: 'INFJ-AC', scores: { EI: -6, SN: -8, TF: -4, JP: 6, AO: 4, HC: -4 }, clarity: 77 }
+];
+
+function normalizeParticipants(raw) {
+  const arr = Array.isArray(raw) ? raw : (raw?.data || raw?.rows || raw?.records || []);
+  if (!Array.isArray(arr)) return [];
+
+  return arr
+    .map(item => {
+      let parsedScores = item.scores;
+      if (typeof parsedScores === 'string') {
+        try { parsedScores = JSON.parse(parsedScores); } catch { parsedScores = {}; }
+      }
+      return {
+        name: String(item.name || '익명').trim(),
+        mode: item.mode === 'work' ? 'work' : 'friend',
+        code: String(item.code || '').trim().toUpperCase(),
+        scores: parsedScores || {},
+        clarity: Number(item.clarity) || 0
+      };
+    })
+    .filter(p => /^[EI][SN][TF][JP]-[AO][HC]$/.test(p.code));
+}
+
+function setHostMode(mode) {
+  hostMode = mode;
+  document.getElementById('host-btn-friend').classList.toggle('active', mode === 'friend');
+  document.getElementById('host-btn-work').classList.toggle('active', mode === 'work');
+  document.getElementById('host-matrix-mode-label').textContent =
+    mode === 'friend' ? '친구 모드 가중치 기준' : '직장 모드 가중치 기준';
+  renderHostMatrix();
+}
+
+async function fetchHostData(useDemo) {
+  const pollEl = document.getElementById('host-poll-status');
+  if (useDemo) {
+    hostParticipants = DEMO_PARTICIPANTS;
+    pollEl.textContent = '● 데모 데이터 미리보기';
+    renderHostDashboard();
+    return;
+  }
+
+  try {
+    const res = await fetch(SHEET_API_URL, { method: 'GET', cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    hostParticipants = normalizeParticipants(json);
+    const now = new Date();
+    const hhmmss = now.toTimeString().slice(0, 8);
+    pollEl.textContent = `● 실시간 동기화 (${hhmmss})`;
+    renderHostDashboard();
+  } catch (err) {
+    console.warn('Host poll error:', err);
+    pollEl.textContent = '⚠️ 갱신 재시도 중 (5초 간격)';
+  }
+}
+
+function renderHostDashboard() {
+  document.getElementById('host-count-badge').textContent = `현재 참여 인원 ${hostParticipants.length}명`;
+  renderHostPyramid();
+  renderHostAxisDist();
+  renderHostMatrix();
+}
+
+function renderHostPyramid() {
+  const wrap = document.getElementById('host-pyramid');
+  wrap.innerHTML = '';
+
+  // Render 8층 -> 1층 (top rare to bottom common)
+  [...TIERS].reverse().forEach(tier => {
+    const members = hostParticipants.filter(p => tier.types.includes(p.code));
+    const row = document.createElement('div');
+    row.className = 'host-tier-row';
+
+    const chipsHtml = members.length > 0
+      ? members.map(m => `<span class="host-chip">${escapeHtml(m.name)}<b>${m.code}</b></span>`).join('')
+      : `<span class="host-empty-note">해당 인원 없음</span>`;
+
+    row.innerHTML = `
+      <div class="host-tier-top">
+        <span class="host-tier-pill" style="background:${tier.color}">${tier.name}</span>
+        <span class="host-tier-pct">${tier.pct} · ${members.length}명</span>
+      </div>
+      <div class="host-tier-chips">${chipsHtml}</div>
+    `;
+    wrap.appendChild(row);
+  });
+}
+
+function renderHostAxisDist() {
+  const wrap = document.getElementById('host-axis-dist');
+  wrap.innerHTML = '';
+
+  if (hostParticipants.length === 0) {
+    wrap.innerHTML = `<div class="host-placeholder">아직 참여한 인원이 없습니다. QR/링크로 테스트를 시작해 주세요!</div>`;
+    return;
+  }
+
+  AXES_META.forEach((axis, idx) => {
+    const charIndex = idx < 4 ? idx : idx + 1; // skip '-' at index 4
+    let leftCount = 0;
+    let rightCount = 0;
+    hostParticipants.forEach(p => {
+      if (p.code[charIndex] === axis.left) leftCount++;
+      else rightCount++;
+    });
+
+    const total = leftCount + rightCount;
+    const leftPct = Math.round((leftCount / total) * 100);
+    const rightPct = 100 - leftPct;
+
+    const card = document.createElement('div');
+    card.className = 'dist-card';
+    card.innerHTML = `
+      <div class="dist-top">
+        <span class="dist-title">${axis.label} (${axis.left}/${axis.right})</span>
+        <span class="dist-counts">${leftCount}명 vs ${rightCount}명</span>
+      </div>
+      <div class="dist-bar-wrap">
+        <span class="dist-side left">${axis.left} ${leftPct}%</span>
+        <div class="dist-track">
+          <div class="dist-fill-left" style="width:${leftPct}%"></div>
+        </div>
+        <span class="dist-side right">${rightPct}% ${axis.right}</span>
+      </div>
+    `;
+    wrap.appendChild(card);
+  });
+}
+
+function renderHostMatrix() {
+  const wrap = document.getElementById('host-matrix-wrap');
+  wrap.innerHTML = '';
+
+  if (hostParticipants.length < 2) {
+    wrap.innerHTML = `<div class="host-placeholder">2명 이상 참여하면 전원 1:1 상성 TOP 3가 자동 계산됩니다.</div>`;
+    return;
+  }
+
+  const pairs = [];
+  for (let i = 0; i < hostParticipants.length; i++) {
+    for (let j = i + 1; j < hostParticipants.length; j++) {
+      const a = hostParticipants[i];
+      const b = hostParticipants[j];
+      const { posPct, negPct } = computeMatchPair(a.code, b.code, hostMode);
+      pairs.push({ a, b, posPct, negPct, net: posPct - negPct });
+    }
+  }
+
+  const bestTop3 = [...pairs]
+    .sort((x, y) => (y.net - x.net) || (y.posPct - x.posPct))
+    .slice(0, 3);
+
+  const worstTop3 = [...pairs]
+    .sort((x, y) => (y.negPct - x.negPct) || (x.posPct - y.posPct))
+    .slice(0, 3);
+
+  const renderPairCards = (list, labelPrefix) => list.map((p, idx) => `
+    <div class="pair-card">
+      <div class="pair-top">
+        <span class="pair-rank">${labelPrefix} ${idx + 1}위</span>
+        <div class="pair-scores">
+          <span class="pair-pos">💚 ${p.posPct}%</span>
+          <span class="pair-neg">🔥 ${p.negPct}%</span>
+        </div>
+      </div>
+      <div class="pair-names">${escapeHtml(p.a.name)} × ${escapeHtml(p.b.name)}</div>
+      <div class="pair-codes">${p.a.code} × ${p.b.code}</div>
+    </div>
+  `).join('');
+
+  wrap.innerHTML = `
+    <div>
+      <div class="matrix-section-title best">🏆 환상의 짝꿍 TOP 3</div>
+      <div class="pair-list">${renderPairCards(bestTop3, 'BEST')}</div>
+    </div>
+    <div>
+      <div class="matrix-section-title worst">🚨 절대 상극 TOP 3</div>
+      <div class="pair-list">${renderPairCards(worstTop3, 'ALERT')}</div>
+    </div>
+  `;
+}
+
+async function copyHostJson() {
+  const btn = document.getElementById('host-copy-btn');
+  const original = btn.textContent;
+  const text = JSON.stringify(hostParticipants, null, 2);
+
+  try {
+    await navigator.clipboard.writeText(text);
+    btn.textContent = '✅ 데이터 복사 완료!';
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    document.body.appendChild(ta);
+    ta.select();
+    document.execCommand('copy');
+    document.body.removeChild(ta);
+    btn.textContent = '✅ 데이터 복사 완료!';
+  }
+
+  setTimeout(() => {
+    btn.textContent = original;
+  }, 1800);
+}
+
+function escapeHtml(str) {
+  return str
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+// Bootstrap: Participant vs Host Dashboard
+(function initApp() {
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('mode') === 'host') {
+    const useDemo = params.get('demo') === '1';
+    document.body.classList.add('host-mode');
+    document.getElementById('participant-app').classList.add('hidden');
+    document.getElementById('host-dashboard').classList.remove('hidden');
+
+    fetchHostData(useDemo);
+    if (!useDemo) {
+      hostPollTimer = setInterval(() => fetchHostData(false), 5000);
+    }
+  }
+})();

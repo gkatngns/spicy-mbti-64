@@ -1,0 +1,227 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>64유형 매운맛 MBTI 테스트</title>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard/dist/web/static/pretendard.css" />
+  <link rel="stylesheet" href="style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js" defer></script>
+</head>
+<body>
+<div class="app" id="participant-app">
+
+  <!-- 1. START SCREEN -->
+  <section id="start-screen">
+    <div class="card">
+      <div class="hero-badge">SPICY 64-TYPE · 4-SCALE</div>
+      <h1>🔥 64유형 매운맛 MBTI</h1>
+      <p>기존 16유형에 <b>멘탈(A/O)</b>과 <b>소통(H/C)</b> 축을 더한 정밀 4단계 척도 팩폭 테스트입니다. (30문항 / 약 3~5분)</p>
+
+      <div class="name-input-wrap">
+        <label for="participant-name">참여자 이름 (닉네임) <span class="req-mark">*</span></label>
+        <input
+          type="text"
+          id="participant-name"
+          maxlength="20"
+          placeholder="모임에서 부르는 이름 또는 닉네임"
+          autocomplete="off"
+        />
+        <div class="input-error hidden" id="name-error">이름(닉네임)을 입력해 주세요!</div>
+      </div>
+
+      <h3>모임 모드를 선택하세요</h3>
+      <div class="mode-grid">
+        <button class="mode-btn active" id="btn-mode-friend" onclick="setMode('friend')">
+          🍻 친구/동창 모드
+          <span>텐션·공감 중심 매운맛</span>
+        </button>
+        <button class="mode-btn" id="btn-mode-work" onclick="setMode('work')">
+          💼 직장 동료 모드
+          <span>일정·소통 중심 협업 팩폭</span>
+        </button>
+      </div>
+
+      <button class="primary-btn" onclick="startQuiz()">테스트 시작하기</button>
+    </div>
+  </section>
+
+  <!-- 2. QUIZ SCREEN -->
+  <section id="quiz-screen" class="hidden">
+    <div class="card quiz-card">
+      <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
+      <div class="q-meta">
+        <span id="q-counter">1 / 30</span>
+        <span class="q-axis-pill" id="q-axis-label">에너지 방향</span>
+      </div>
+      <div class="q-stage" id="q-stage">
+        <div class="q-text" id="q-text"></div>
+
+        <div class="situation-pair">
+          <div class="situation-box side-a">
+            <span class="sit-badge">A 상황</span>
+            <div class="sit-text" id="sit-a"></div>
+          </div>
+          <div class="situation-box side-b">
+            <span class="sit-badge">B 상황</span>
+            <div class="sit-text" id="sit-b"></div>
+          </div>
+        </div>
+
+        <div class="scale-grid">
+          <button class="scale-btn btn-a" id="scale-p2" onclick="answerScore(2)">
+            확실히 A
+            <span>완전 내 얘기 (+2)</span>
+          </button>
+          <button class="scale-btn btn-a" id="scale-p1" onclick="answerScore(1)">
+            약간 A
+            <span>A에 가까움 (+1)</span>
+          </button>
+          <button class="scale-btn btn-b" id="scale-n1" onclick="answerScore(-1)">
+            약간 B
+            <span>B에 가까움 (-1)</span>
+          </button>
+          <button class="scale-btn btn-b" id="scale-n2" onclick="answerScore(-2)">
+            확실히 B
+            <span>완전 내 얘기 (-2)</span>
+          </button>
+        </div>
+      </div>
+      <button class="back-btn" id="back-btn" onclick="prevQuestion()">← 이전 문항</button>
+    </div>
+  </section>
+
+  <!-- 3. RESULT SCREEN -->
+  <section id="result-screen" class="hidden">
+    <div class="card">
+      <div class="capture-card" id="capture-card">
+        <div class="capture-top-meta">
+          <div class="capture-brand">🔥 64유형 매운맛 MBTI · <span id="res-user-name"></span></div>
+          <span class="sync-status" id="sync-status"></span>
+        </div>
+        <div class="result-top-row">
+          <span class="tier-badge" id="res-tier-badge"></span>
+          <span class="mode-pill" id="res-mode-label"></span>
+        </div>
+        <div class="result-code" id="res-code"></div>
+        <div class="result-title" id="res-title"></div>
+        <div class="clarity-summary" id="res-clarity-summary"></div>
+        <div class="roast-box" id="res-roast"></div>
+        <p class="ext-desc" id="res-ext-desc"></p>
+        <div class="tag-row" id="res-tags"></div>
+      </div>
+
+      <div class="mode-grid" style="margin:14px 0 0;">
+        <button class="mode-btn" id="res-btn-friend" onclick="switchResultMode('friend')">🍻 친구 모드 보기</button>
+        <button class="mode-btn" id="res-btn-work" onclick="switchResultMode('work')">💼 직장 모드 보기</button>
+      </div>
+
+      <button class="save-btn" id="save-card-btn" onclick="saveResultCard()">📸 결과 카드 저장</button>
+    </div>
+
+    <!-- 6-Axis Precision Clarity -->
+    <div class="card">
+      <h2>📊 나의 6축 성향 명확도</h2>
+      <p>4단계 척도 응답을 기반으로 각 성향 축의 쏠림 강도를 분석했습니다.</p>
+      <div class="clarity-list" id="clarity-list"></div>
+    </div>
+
+    <!-- 8-Tier Inverted Pyramid -->
+    <div class="card">
+      <h2>🔺 64유형 희귀도 피라미드</h2>
+      <p>전체 64유형 중 내 위치입니다. 옆 사람과 비교해 보세요.</p>
+      <div class="pyramid-wrap" id="pyramid-wrap"></div>
+    </div>
+
+    <!-- 1:1 Match Calculator -->
+    <div class="card">
+      <h2>⚡ 옆 사람과 1:1 상성 계산기</h2>
+      <p>6개 축 + 현재 모드 가중치로 <b>긍정도(케미)</b>와 <b>부정도(충돌)</b>를 독립 계산합니다.</p>
+      <div class="match-inputs">
+        <select id="partner-mbti"></select>
+        <select id="partner-ext">
+          <option value="AH">-AH (강철·조화)</option>
+          <option value="AC">-AC (강철·직설)</option>
+          <option value="OH">-OH (신중·조화)</option>
+          <option value="OC">-OC (신중·직설)</option>
+        </select>
+      </div>
+      <button class="primary-btn" id="calc-match-btn" onclick="calcMatch()">상성 분석하기</button>
+
+      <div id="match-output" class="hidden">
+        <div class="score-bars">
+          <div class="bar-label">
+            <span style="color:var(--green)">💚 긍정도 (케미 지수)</span>
+            <span id="pos-val">0%</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill-pos" id="pos-bar"></div></div>
+
+          <div class="bar-label">
+            <span style="color:var(--accent-bright)">🔥 부정도 (충돌/스트레스)</span>
+            <span id="neg-val">0%</span>
+          </div>
+          <div class="bar-bg"><div class="bar-fill-neg" id="neg-bar"></div></div>
+        </div>
+        <div class="match-comment" id="match-comment"></div>
+        <ul class="axis-list" id="match-details"></ul>
+      </div>
+    </div>
+
+    <button class="secondary-btn" onclick="location.reload()">🔄 처음부터 다시 하기</button>
+  </section>
+
+</div>
+
+<!-- 4. HOST DASHBOARD (?mode=host) -->
+<main class="host-dashboard hidden" id="host-dashboard">
+  <header class="host-header">
+    <div class="host-title-group">
+      <div class="hero-badge" style="margin-bottom:6px;">LIVE ICE-BREAKING BOARD</div>
+      <h1>🔥 64유형 매운맛 MBTI · 실시간 호스트 대시보드</h1>
+    </div>
+
+    <div class="host-controls">
+      <div class="host-stat-pill" id="host-count-badge">현재 참여 인원 0명</div>
+      <div class="host-poll-pill" id="host-poll-status">● 5초 자동 갱신</div>
+      <div class="host-mode-toggle">
+        <button class="host-mode-btn active" id="host-btn-friend" onclick="setHostMode('friend')">🍻 친구 모드</button>
+        <button class="host-mode-btn" id="host-btn-work" onclick="setHostMode('work')">💼 직장 모드</button>
+      </div>
+      <button class="host-copy-btn" id="host-copy-btn" onclick="copyHostJson()">📋 AI 보고서용 데이터 복사</button>
+    </div>
+  </header>
+
+  <section class="host-grid">
+    <!-- Panel 1: Group 8-Tier Rarity Pyramid -->
+    <article class="host-panel">
+      <div class="panel-head">
+        <h2>🔺 단체 8단 희귀도 피라미드</h2>
+        <span>우리 모임 희귀 티어 분포</span>
+      </div>
+      <div class="host-pyramid" id="host-pyramid"></div>
+    </article>
+
+    <!-- Panel 2: Group 6-Axis Distribution -->
+    <article class="host-panel">
+      <div class="panel-head">
+        <h2>📊 모임 전체 6축 분포도</h2>
+        <span>6개 성향 축별 비율</span>
+      </div>
+      <div class="host-axis-dist" id="host-axis-dist"></div>
+    </article>
+
+    <!-- Panel 3: All-Pairs 1:1 Correlation Matrix -->
+    <article class="host-panel">
+      <div class="panel-head">
+        <h2>⚡ 전원 1:1 상관관계 매트릭스</h2>
+        <span id="host-matrix-mode-label">친구 모드 가중치 기준</span>
+      </div>
+      <div class="host-matrix-wrap" id="host-matrix-wrap"></div>
+    </article>
+  </section>
+</main>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
