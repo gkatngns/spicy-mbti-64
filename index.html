@@ -52,40 +52,11 @@
       <div class="progress-wrap"><div class="progress-bar" id="progress-bar"></div></div>
       <div class="q-meta">
         <span id="q-counter">1 / 30</span>
-        <span class="q-axis-pill" id="q-axis-label">에너지 방향</span>
+        <span class="q-axis-pill" id="q-axis-label">상황 선택</span>
       </div>
       <div class="q-stage" id="q-stage">
         <div class="q-text" id="q-text"></div>
-
-        <div class="situation-pair">
-          <div class="situation-box side-a">
-            <span class="sit-badge">A 상황</span>
-            <div class="sit-text" id="sit-a"></div>
-          </div>
-          <div class="situation-box side-b">
-            <span class="sit-badge">B 상황</span>
-            <div class="sit-text" id="sit-b"></div>
-          </div>
-        </div>
-
-        <div class="scale-grid">
-          <button class="scale-btn btn-a" id="scale-p2" onclick="answerScore(2)">
-            확실히 A
-            <span>완전 내 얘기 (+2)</span>
-          </button>
-          <button class="scale-btn btn-a" id="scale-p1" onclick="answerScore(1)">
-            약간 A
-            <span>A에 가까움 (+1)</span>
-          </button>
-          <button class="scale-btn btn-b" id="scale-n1" onclick="answerScore(-1)">
-            약간 B
-            <span>B에 가까움 (-1)</span>
-          </button>
-          <button class="scale-btn btn-b" id="scale-n2" onclick="answerScore(-2)">
-            확실히 B
-            <span>완전 내 얘기 (-2)</span>
-          </button>
-        </div>
+        <div class="choice-list" id="choice-list"></div>
       </div>
       <button class="back-btn" id="back-btn" onclick="prevQuestion()">← 이전 문항</button>
     </div>
@@ -108,6 +79,7 @@
         <div class="clarity-summary" id="res-clarity-summary"></div>
         <div class="roast-box" id="res-roast"></div>
         <p class="ext-desc" id="res-ext-desc"></p>
+        <div class="res-deep-box" id="res-deep-box"></div>
         <div class="tag-row" id="res-tags"></div>
       </div>
 
@@ -187,6 +159,7 @@
         <button class="host-mode-btn active" id="host-btn-friend" onclick="setHostMode('friend')">🍻 친구 모드</button>
         <button class="host-mode-btn" id="host-btn-work" onclick="setHostMode('work')">💼 직장 모드</button>
       </div>
+      <button class="host-restore-btn hidden" id="host-restore-btn" onclick="restoreHiddenParticipants()">↩ 제외 복원 (<span id="host-hidden-count">0</span>)</button>
       <button class="host-copy-btn" id="host-copy-btn" onclick="copyHostJson()">📋 AI 보고서용 데이터 복사</button>
     </div>
   </header>
@@ -195,8 +168,11 @@
     <!-- Panel 1: Group 8-Tier Rarity Pyramid -->
     <article class="host-panel">
       <div class="panel-head">
-        <h2>🔺 단체 8단 희귀도 피라미드</h2>
-        <span>우리 모임 희귀 티어 분포</span>
+        <div>
+          <h2>🔺 단체 8단 희귀도 피라미드</h2>
+          <span>칩 클릭 시 개인 결과 · ×로 제외</span>
+        </div>
+        <button class="host-detail-btn" onclick="openHostDetail('pyramid')">🔍 자세히 보기</button>
       </div>
       <div class="host-pyramid" id="host-pyramid"></div>
     </article>
@@ -204,8 +180,11 @@
     <!-- Panel 2: Group 6-Axis Distribution -->
     <article class="host-panel">
       <div class="panel-head">
-        <h2>📊 모임 전체 6축 분포도</h2>
-        <span>6개 성향 축별 비율</span>
+        <div>
+          <h2>📊 모임 전체 6축 분포도</h2>
+          <span>6개 성향 축별 비율</span>
+        </div>
+        <button class="host-detail-btn" onclick="openHostDetail('axes')">🔍 자세히 보기</button>
       </div>
       <div class="host-axis-dist" id="host-axis-dist"></div>
     </article>
@@ -213,12 +192,26 @@
     <!-- Panel 3: All-Pairs 1:1 Correlation Matrix -->
     <article class="host-panel">
       <div class="panel-head">
-        <h2>⚡ 전원 1:1 상관관계 매트릭스</h2>
-        <span id="host-matrix-mode-label">친구 모드 가중치 기준</span>
+        <div>
+          <h2>⚡ 전원 1:1 상관관계 매트릭스</h2>
+          <span id="host-matrix-mode-label">친구 모드 가중치 기준</span>
+        </div>
+        <button class="host-detail-btn" onclick="openHostDetail('matrix')">🔍 자세히 보기</button>
       </div>
       <div class="host-matrix-wrap" id="host-matrix-wrap"></div>
     </article>
   </section>
+
+  <!-- Reusable Host Detail / Participant Result Modal -->
+  <div class="host-modal hidden" id="host-modal" onclick="if (event.target === this) closeHostModal()">
+    <div class="host-modal-card">
+      <div class="host-modal-head">
+        <h2 id="host-modal-title">상세 보기</h2>
+        <button class="host-modal-close" onclick="closeHostModal()" aria-label="닫기">✕</button>
+      </div>
+      <div class="host-modal-body" id="host-modal-body"></div>
+    </div>
+  </div>
 </main>
 
 <script src="data.js"></script>

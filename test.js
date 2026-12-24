@@ -42,8 +42,10 @@ vm.runInContext(fs.readFileSync('app.js', 'utf8'), sandbox);
 
 const get = expr => vm.runInContext(expr, sandbox);
 
-// 1. Data integrity: 30 questions & all 64 unique types in TIERS
+// 1. Data integrity: 30 questions (4 choices each) & all 64 unique types in TIERS
 assert.equal(get('QUESTIONS.length'), 30);
+assert.ok(get('QUESTIONS.every(q => Array.isArray(q.choices) && q.choices.length === 4)'));
+assert.equal(get('Object.keys(BASE_DETAIL).length'), 16);
 const tierTypes = get('TIERS.flatMap(t => t.types)');
 assert.equal(tierTypes.length, 64);
 assert.equal(new Set(tierTypes).size, 64);

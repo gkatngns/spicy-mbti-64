@@ -75,17 +75,20 @@ function renderQuestion(direction) {
   const q = QUESTIONS[currentIdx];
   document.getElementById('progress-bar').style.width = `${((currentIdx + 1) / QUESTIONS.length) * 100}%`;
   document.getElementById('q-counter').textContent = `${currentIdx + 1} / ${QUESTIONS.length}`;
-  document.getElementById('q-axis-label').textContent = q.label;
+  document.getElementById('q-axis-label').textContent = `상황 ${currentIdx + 1}`;
   document.getElementById('q-text').textContent = q.q;
-  document.getElementById('sit-a').textContent = q.a.t;
-  document.getElementById('sit-b').textContent = q.b.t;
   document.getElementById('back-btn').style.visibility = currentIdx === 0 ? 'hidden' : 'visible';
 
   const prevVal = answers[currentIdx];
-  document.getElementById('scale-p2').classList.toggle('selected', prevVal === 2);
-  document.getElementById('scale-p1').classList.toggle('selected', prevVal === 1);
-  document.getElementById('scale-n1').classList.toggle('selected', prevVal === -1);
-  document.getElementById('scale-n2').classList.toggle('selected', prevVal === -2);
+  const listEl = document.getElementById('choice-list');
+  listEl.innerHTML = '';
+  q.choices.forEach(c => {
+    const btn = document.createElement('button');
+    btn.className = 'choice-btn' + (prevVal === c.score ? ' selected' : '');
+    btn.textContent = c.text;
+    btn.onclick = () => answerScore(c.score);
+    listEl.appendChild(btn);
+  });
 
   const stage = document.getElementById('q-stage');
   stage.classList.remove('slide-next', 'slide-prev');
@@ -244,6 +247,14 @@ function renderResult() {
   document.getElementById('res-clarity-summary').textContent = `종합 성향 명확도 ${overallClarity}% · 6개 축 정밀 분석`;
   document.getElementById('res-roast').textContent = BASE_DESC[base][currentMode];
   document.getElementById('res-ext-desc').textContent = EXT_DESC[ext][currentMode];
+
+  const detail = BASE_DETAIL[base];
+  document.getElementById('res-deep-box').innerHTML = `
+    <div class="deep-row"><b>✨ 핵심 무기</b>${escapeHtml(detail.strength)}</div>
+    <div class="deep-row"><b>⚠️ 주의할 함정</b>${escapeHtml(detail.trap)}</div>
+    <div class="deep-row"><b>💡 모임·협업 팁</b>${escapeHtml(detail.tip)}</div>
+    <div class="deep-row"><b>🧩 멘탈·소통</b>${escapeHtml(EXT_DESC[ext].trait)}</div>
+  `;
 
   document.getElementById('res-btn-friend').classList.toggle('active', currentMode === 'friend');
   document.getElementById('res-btn-work').classList.toggle('active', currentMode === 'work');
@@ -473,43 +484,108 @@ async function fetchHostData(useDemo) {
   }
 }
 
+const HIDDEN_STORAGE_KEY = 'mbti64_hidden_names';
+let hiddenNames = loadHiddenNames();
+
+function loadHiddenNames() {
+  try {
+    const raw = localStorage.getItem(HIDDEN_STORAGE_KEY);
+    return new Set(raw ? JSON.parse(raw) : []);
+  } catch {
+    return new Set();
+  }
+}
+
+function saveHiddenNames() {
+  try {
+    localStorage.setItem(HIDDEN_STORAGE_KEY, JSON.stringify([...hiddenNames]));
+  } catch {}
+}
+
+function getVisibleParticipants() {
+  return hostParticipants.filter(p => !hiddenNames.has(p.name));
+}
+
+function removeHostParticipant(name) {
+  hiddenNames.add(name);
+  saveHiddenNames();
+  closeHostModal();
+  renderHostDashboard();
+}
+
+function restoreHiddenParticipants() {
+  hiddenNames.clear();
+  saveHiddenNames();
+  renderHostDashboard();
+}
+
 function renderHostDashboard() {
-  document.getElementById('host-count-badge').textContent = `현재 참여 인원 ${hostParticipants.length}명`;
+  const visible = getVisibleParticipants();
+  document.getElementById('host-count-badge').textContent = `현재 참여 인원 ${visible.length}명`;
+  const hiddenInCurrent = hostParticipants.filter(p => hiddenNames.has(p.name)).length;
+  const restoreBtn = document.getElementById('host-restore-btn');
+  restoreBtn.classList.toggle('hidden', hiddenInCurrent === 0);
+  document.getElementById('host-hidden-count').textContent = hiddenInCurrent;
+
   renderHostPyramid();
   renderHostAxisDist();
   renderHostMatrix();
 }
 
+function makeParticipantChip(m) {
+  const chip = document.createElement('span');
+  chip.className = 'host-chip';
+  chip.innerHTML = `${escapeHtml(m.name)}<b>${m.code}</b>`;
+  chip.onclick = () => openParticipantModal(m.name);
+
+  const rm = document.createElement('button');
+  rm.className = 'host-chip-remove';
+  rm.type = 'button';
+  rm.title = '목록에서 제외';
+  rm.textContent = '×';
+  rm.onclick = e => {
+    e.stopPropagation();
+    removeHostParticipant(m.name);
+  };
+  chip.appendChild(rm);
+  return chip;
+}
+
 function renderHostPyramid() {
   const wrap = document.getElementById('host-pyramid');
+  const visible = getVisibleParticipants();
   wrap.innerHTML = '';
 
   // Render 8층 -> 1층 (top rare to bottom common)
   [...TIERS].reverse().forEach(tier => {
-    const members = hostParticipants.filter(p => tier.types.includes(p.code));
+    const members = visible.filter(p => tier.types.includes(p.code));
     const row = document.createElement('div');
     row.className = 'host-tier-row';
-
-    const chipsHtml = members.length > 0
-      ? members.map(m => `<span class="host-chip">${escapeHtml(m.name)}<b>${m.code}</b></span>`).join('')
-      : `<span class="host-empty-note">해당 인원 없음</span>`;
 
     row.innerHTML = `
       <div class="host-tier-top">
         <span class="host-tier-pill" style="background:${tier.color}">${tier.name}</span>
         <span class="host-tier-pct">${tier.pct} · ${members.length}명</span>
       </div>
-      <div class="host-tier-chips">${chipsHtml}</div>
     `;
+    const chipsWrap = document.createElement('div');
+    chipsWrap.className = 'host-tier-chips';
+    if (members.length > 0) {
+      members.forEach(m => chipsWrap.appendChild(makeParticipantChip(m)));
+    } else {
+      chipsWrap.innerHTML = `<span class="host-empty-note">해당 인원 없음</span>`;
+    }
+    row.appendChild(chipsWrap);
     wrap.appendChild(row);
   });
 }
 
 function renderHostAxisDist() {
   const wrap = document.getElementById('host-axis-dist');
+  const visible = getVisibleParticipants();
   wrap.innerHTML = '';
 
-  if (hostParticipants.length === 0) {
+  if (visible.length === 0) {
     wrap.innerHTML = `<div class="host-placeholder">아직 참여한 인원이 없습니다. QR/링크로 테스트를 시작해 주세요!</div>`;
     return;
   }
@@ -518,7 +594,7 @@ function renderHostAxisDist() {
     const charIndex = idx < 4 ? idx : idx + 1; // skip '-' at index 4
     let leftCount = 0;
     let rightCount = 0;
-    hostParticipants.forEach(p => {
+    visible.forEach(p => {
       if (p.code[charIndex] === axis.left) leftCount++;
       else rightCount++;
     });
@@ -548,18 +624,19 @@ function renderHostAxisDist() {
 
 function renderHostMatrix() {
   const wrap = document.getElementById('host-matrix-wrap');
+  const visible = getVisibleParticipants();
   wrap.innerHTML = '';
 
-  if (hostParticipants.length < 2) {
+  if (visible.length < 2) {
     wrap.innerHTML = `<div class="host-placeholder">2명 이상 참여하면 전원 1:1 상성 TOP 3가 자동 계산됩니다.</div>`;
     return;
   }
 
   const pairs = [];
-  for (let i = 0; i < hostParticipants.length; i++) {
-    for (let j = i + 1; j < hostParticipants.length; j++) {
-      const a = hostParticipants[i];
-      const b = hostParticipants[j];
+  for (let i = 0; i < visible.length; i++) {
+    for (let j = i + 1; j < visible.length; j++) {
+      const a = visible[i];
+      const b = visible[j];
       const { posPct, negPct } = computeMatchPair(a.code, b.code, hostMode);
       pairs.push({ a, b, posPct, negPct, net: posPct - negPct });
     }
@@ -599,17 +676,246 @@ function renderHostMatrix() {
   `;
 }
 
+function closeHostModal() {
+  document.getElementById('host-modal').classList.add('hidden');
+}
+
+function openParticipantModal(name) {
+  const p = getVisibleParticipants().find(item => item.name === name);
+  if (!p) return;
+
+  const [base, ext] = p.code.split('-');
+  const tier = TIERS.find(t => t.types.includes(p.code)) || TIERS[0];
+  const detail = BASE_DETAIL[base];
+  const modeLabel = p.mode === 'work' ? '💼 직장 모드' : '🍻 친구 모드';
+
+  const axesHtml = AXES_META.map((axis, idx) => {
+    const charIndex = idx < 4 ? idx : idx + 1;
+    const winner = p.code[charIndex];
+    const isLeft = winner === axis.left;
+    const rawSum = Number(p.scores?.[axis.key]);
+    const clarity = Number.isFinite(rawSum) && rawSum !== 0
+      ? Math.round(50 + (Math.abs(rawSum) / 10) * 50)
+      : (p.clarity || 65);
+    const leftPct = isLeft ? clarity : 100 - clarity;
+    const rightPct = 100 - leftPct;
+    return `
+      <div class="dist-card">
+        <div class="dist-top">
+          <span class="dist-title">${axis.label}</span>
+          <span class="dist-counts">우세: ${winner} (${clarity}%)</span>
+        </div>
+        <div class="dist-bar-wrap">
+          <span class="dist-side left">${axis.left} ${leftPct}%</span>
+          <div class="dist-track"><div class="dist-fill-left" style="width:${leftPct}%"></div></div>
+          <span class="dist-side right">${rightPct}% ${axis.right}</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  document.getElementById('host-modal-title').textContent = `👤 ${p.name}님의 상세 결과`;
+  const body = document.getElementById('host-modal-body');
+  body.innerHTML = `
+    <div class="capture-card">
+      <div class="result-top-row">
+        <span class="tier-badge">${tier.name} (${tier.pct})</span>
+        <span class="mode-pill">${modeLabel}</span>
+      </div>
+      <div class="result-code">${p.code}</div>
+      <div class="result-title">${EXT_DESC[ext].title}</div>
+      <div class="clarity-summary">종합 성향 명확도 ${p.clarity || '-'}%</div>
+      <div class="roast-box">${escapeHtml(BASE_DESC[base][p.mode])}</div>
+      <p class="ext-desc">${escapeHtml(EXT_DESC[ext][p.mode])}</p>
+      <div class="res-deep-box">
+        <div class="deep-row"><b>✨ 핵심 무기</b>${escapeHtml(detail.strength)}</div>
+        <div class="deep-row"><b>⚠️ 주의할 함정</b>${escapeHtml(detail.trap)}</div>
+        <div class="deep-row"><b>💡 모임·협업 팁</b>${escapeHtml(detail.tip)}</div>
+        <div class="deep-row"><b>🧩 멘탈·소통</b>${escapeHtml(EXT_DESC[ext].trait)}</div>
+      </div>
+    </div>
+    <div class="axis-detail-grid">${axesHtml}</div>
+    <button class="secondary-btn" id="modal-remove-btn">🗑️ 이 참여자를 호스트 보드에서 제외</button>
+  `;
+  document.getElementById('modal-remove-btn').onclick = () => removeHostParticipant(p.name);
+  document.getElementById('host-modal').classList.remove('hidden');
+}
+
+function buildRadarSvg(visible) {
+  const cx = 140, cy = 135, r = 90;
+  const pts = AXES_META.map((axis, idx) => {
+    const charIndex = idx < 4 ? idx : idx + 1;
+    const leftCount = visible.filter(p => p.code[charIndex] === axis.left).length;
+    const pct = visible.length ? leftCount / visible.length : 0.5;
+    const angle = (-Math.PI / 2) + (idx * 2 * Math.PI / 6);
+    return {
+      x: cx + Math.cos(angle) * r * (0.2 + 0.8 * pct),
+      y: cy + Math.sin(angle) * r * (0.2 + 0.8 * pct),
+      lx: cx + Math.cos(angle) * (r + 24),
+      ly: cy + Math.sin(angle) * (r + 24),
+      label: `${axis.left} ${Math.round(pct * 100)}%`
+    };
+  });
+
+  const rings = [0.25, 0.5, 0.75, 1].map(scale => {
+    const ringPts = AXES_META.map((_, idx) => {
+      const a = (-Math.PI / 2) + (idx * 2 * Math.PI / 6);
+      return `${cx + Math.cos(a) * r * scale},${cy + Math.sin(a) * r * scale}`;
+    }).join(' ');
+    return `<polygon points="${ringPts}" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="1" />`;
+  }).join('');
+
+  const poly = pts.map(p => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
+  const labels = pts.map(p =>
+    `<text x="${p.lx.toFixed(1)}" y="${p.ly.toFixed(1)}" fill="#e2e8f0" font-size="11" font-weight="700" text-anchor="middle" dominant-baseline="middle">${p.label}</text>`
+  ).join('');
+
+  return `<svg width="280" height="270" viewBox="0 0 280 270">${rings}<polygon points="${poly}" fill="rgba(244,63,94,0.28)" stroke="#fb7185" stroke-width="2.5" />${labels}</svg>`;
+}
+
+function openHostDetail(kind) {
+  const visible = getVisibleParticipants();
+  const titleEl = document.getElementById('host-modal-title');
+  const body = document.getElementById('host-modal-body');
+  body.innerHTML = '';
+
+  if (visible.length === 0) {
+    titleEl.textContent = '상세 보기';
+    body.innerHTML = `<div class="host-placeholder">표시할 참여자가 없습니다.</div>`;
+    document.getElementById('host-modal').classList.remove('hidden');
+    return;
+  }
+
+  if (kind === 'pyramid') {
+    titleEl.textContent = '🔺 단체 8단 희귀도 피라미드 (상세)';
+    const vp = document.createElement('div');
+    vp.className = 'visual-pyramid';
+    [...TIERS].reverse().forEach(tier => {
+      const members = visible.filter(p => tier.types.includes(p.code));
+      const share = Math.round((members.length / visible.length) * 100);
+      const row = document.createElement('div');
+      row.className = 'vp-row';
+      row.style.width = tier.width;
+      row.innerHTML = `
+        <div class="vp-head">
+          <span class="host-tier-pill" style="background:${tier.color}">${tier.name}</span>
+          <span>${members.length}명 (${share}%) · ${tier.pct}</span>
+        </div>
+      `;
+      const chipsWrap = document.createElement('div');
+      chipsWrap.className = 'host-tier-chips';
+      if (members.length) members.forEach(m => chipsWrap.appendChild(makeParticipantChip(m)));
+      else chipsWrap.innerHTML = `<span class="host-empty-note">해당 인원 없음</span>`;
+      row.appendChild(chipsWrap);
+      vp.appendChild(row);
+    });
+    body.appendChild(vp);
+  } else if (kind === 'axes') {
+    titleEl.textContent = '📊 모임 전체 6축 분포 레이더 & 멤버';
+    const radar = document.createElement('div');
+    radar.className = 'radar-wrap';
+    radar.innerHTML = buildRadarSvg(visible);
+    body.appendChild(radar);
+
+    const grid = document.createElement('div');
+    grid.className = 'axis-detail-grid';
+    AXES_META.forEach((axis, idx) => {
+      const charIndex = idx < 4 ? idx : idx + 1;
+      const leftM = visible.filter(p => p.code[charIndex] === axis.left);
+      const rightM = visible.filter(p => p.code[charIndex] === axis.right);
+      const leftPct = Math.round((leftM.length / visible.length) * 100);
+      const card = document.createElement('div');
+      card.className = 'dist-card';
+      card.innerHTML = `
+        <div class="dist-top">
+          <span class="dist-title">${axis.label}</span>
+          <span class="dist-counts">${axis.left} ${leftM.length}명 vs ${axis.right} ${rightM.length}명</span>
+        </div>
+        <div class="dist-bar-wrap">
+          <span class="dist-side left">${axis.left} ${leftPct}%</span>
+          <div class="dist-track"><div class="dist-fill-left" style="width:${leftPct}%"></div></div>
+          <span class="dist-side right">${100 - leftPct}% ${axis.right}</span>
+        </div>
+        <div class="deep-row" style="margin-top:8px;"><b>${axis.left}:</b> ${leftM.map(m => escapeHtml(m.name)).join(', ') || '-'}</div>
+        <div class="deep-row"><b>${axis.right}:</b> ${rightM.map(m => escapeHtml(m.name)).join(', ') || '-'}</div>
+      `;
+      grid.appendChild(card);
+    });
+    body.appendChild(grid);
+  } else if (kind === 'matrix') {
+    titleEl.textContent = `⚡ 전원 ${visible.length}×${visible.length} 상성 히트맵 (${hostMode === 'work' ? '직장' : '친구'} 모드)`;
+    if (visible.length < 2) {
+      body.innerHTML = `<div class="host-placeholder">2명 이상 참여 시 전체 매트릭스가 표시됩니다.</div>`;
+    } else {
+      const scroll = document.createElement('div');
+      scroll.className = 'heatmap-scroll';
+      const detailBox = document.createElement('div');
+      detailBox.className = 'heatmap-detail-box';
+      detailBox.textContent = '셀을 클릭하면 두 사람의 6축별 상성 이유를 자세히 볼 수 있습니다.';
+
+      const table = document.createElement('table');
+      table.className = 'heatmap-table';
+      const thead = document.createElement('tr');
+      thead.innerHTML = `<th>이름</th>${visible.map(p => `<th>${escapeHtml(p.name)}</th>`).join('')}`;
+      table.appendChild(thead);
+
+      visible.forEach((a, i) => {
+        const tr = document.createElement('tr');
+        const th = document.createElement('th');
+        th.textContent = a.name;
+        tr.appendChild(th);
+        visible.forEach((b, j) => {
+          const td = document.createElement('td');
+          if (i === j) {
+            td.textContent = '-';
+            td.style.color = '#64748b';
+          } else {
+            const res = computeMatchPair(a.code, b.code, hostMode);
+            const net = res.posPct - res.negPct;
+            const bg = net >= 20 ? 'rgba(52,211,153,0.22)' : net <= 0 ? 'rgba(244,63,94,0.22)' : 'rgba(56,189,248,0.16)';
+            td.className = 'heatmap-cell';
+            td.style.background = bg;
+            td.innerHTML = `<span style="color:var(--green)">${res.posPct}</span>/<span style="color:var(--accent-bright)">${res.negPct}</span>`;
+            td.onclick = () => {
+              detailBox.innerHTML = `<b>${escapeHtml(a.name)} (${a.code}) × ${escapeHtml(b.name)} (${b.code})</b> · 💚 ${res.posPct}% / 🔥 ${res.negPct}%<ul class="axis-list" style="margin-top:8px;">${res.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`;
+            };
+          }
+          tr.appendChild(td);
+        });
+        table.appendChild(tr);
+      });
+      scroll.appendChild(table);
+      body.appendChild(scroll);
+      body.appendChild(detailBox);
+    }
+  }
+
+  document.getElementById('host-modal').classList.remove('hidden');
+}
+
 function buildHostAiPrompt(participants, mode) {
   const modeDesc = mode === 'work'
     ? '직장 동료 모임(협업·일정·소통 스타일 중심)'
     : '친구/동창 모임(텐션·공감·아이스브레이킹 중심)';
+  const axisSummary = participants.length
+    ? AXES_META.map((axis, idx) => {
+        const charIndex = idx < 4 ? idx : idx + 1;
+        const leftCount = participants.filter(p => p.code[charIndex] === axis.left).length;
+        const rightCount = participants.length - leftCount;
+        return `${axis.label}: ${axis.left} ${leftCount}명 vs ${axis.right} ${rightCount}명`;
+      }).join(' | ')
+    : '데이터 없음';
+
   return [
     `다음은 64유형 매운맛 MBTI 테스트에 참여한 ${participants.length}명의 결과입니다.`,
-    `모임 기준은 [${modeDesc}]입니다. 아래 JSON 데이터를 바탕으로:`,
-    '1. 모임 전체 성향 총평 (분위기, 6축 쏠림 특징)',
-    '2. 베스트 케미 & 주의해야 할 상극 조합 및 이유',
-    '3. 현장에서 바로 써먹을 수 있는 아이스브레이킹 질문 3가지',
-    '를 한국어로 재치 있고 읽기 쉽게 정리해 주세요.',
+    `모임 기준: [${modeDesc}]`,
+    `그룹 6축 요약: ${axisSummary}`,
+    '',
+    '아래 JSON 데이터를 바탕으로 다음 4가지를 한국어로 풍성하고 재치 있게 작성해 주세요:',
+    '1. 모임 전체 캐릭터 총평 (분위기, 6축 쏠림이 만드는 집단 성향)',
+    '2. 참여자 개인별 한 줄 캐릭터 요약 & 모임 내 추천 역할',
+    '3. 베스트 케미 조합 & 주의해야 할 상극 조합(구체적 이유와 자리 배치/협업 팁)',
+    '4. 이 멤버들이 모였을 때 바로 분위기가 터지는 아이스브레이킹 질문 3가지',
     '',
     '```json',
     JSON.stringify(participants, null, 2),
@@ -620,7 +926,7 @@ function buildHostAiPrompt(participants, mode) {
 async function copyHostJson() {
   const btn = document.getElementById('host-copy-btn');
   const original = btn.textContent;
-  const text = buildHostAiPrompt(hostParticipants, hostMode);
+  const text = buildHostAiPrompt(getVisibleParticipants(), hostMode);
 
   try {
     await navigator.clipboard.writeText(text);
