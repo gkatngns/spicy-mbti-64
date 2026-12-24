@@ -13,7 +13,6 @@ let overallClarity = 0;
 // Host Dashboard State
 let hostMode = 'friend';
 let hostParticipants = [];
-let hostPollTimer = null;
 
 const AXES_META = [
   { key: 'EI', label: '에너지 방향', left: 'E', right: 'I' },
@@ -40,6 +39,9 @@ if (nameInputEl) {
   nameInputEl.addEventListener('input', () => {
     nameInputEl.classList.remove('invalid');
     document.getElementById('name-error').classList.add('hidden');
+  });
+  nameInputEl.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') startQuiz();
   });
 }
 
@@ -460,6 +462,9 @@ async function fetchHostData(useDemo) {
   } catch (err) {
     console.warn('Host poll error:', err);
     pollEl.textContent = '⚠️ 갱신 재시도 중 (5초 간격)';
+  } finally {
+    // Schedule next poll only after the current request settles to avoid overlap
+    setTimeout(() => fetchHostData(false), 5000);
   }
 }
 
@@ -630,8 +635,5 @@ function escapeHtml(str) {
     document.getElementById('host-dashboard').classList.remove('hidden');
 
     fetchHostData(useDemo);
-    if (!useDemo) {
-      hostPollTimer = setInterval(() => fetchHostData(false), 5000);
-    }
   }
 })();
