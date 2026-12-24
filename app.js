@@ -415,7 +415,7 @@ function normalizeParticipants(raw) {
   const arr = Array.isArray(raw) ? raw : (raw?.data || raw?.rows || raw?.records || []);
   if (!Array.isArray(arr)) return [];
 
-  return arr
+  const valid = arr
     .map(item => {
       let parsedScores = item.scores;
       if (typeof parsedScores === 'string') {
@@ -430,6 +430,11 @@ function normalizeParticipants(raw) {
       };
     })
     .filter(p => /^[EI][SN][TF][JP]-[AO][HC]$/.test(p.code));
+
+  // shortcut: deduplicates by exact name; homonyms need a room or participant ID
+  const byName = new Map();
+  valid.forEach(p => byName.set(p.name, p));
+  return [...byName.values()];
 }
 
 function setHostMode(mode) {
@@ -594,10 +599,28 @@ function renderHostMatrix() {
   `;
 }
 
+function buildHostAiPrompt(participants, mode) {
+  const modeDesc = mode === 'work'
+    ? '직장 동료 모임(협업·일정·소통 스타일 중심)'
+    : '친구/동창 모임(텐션·공감·아이스브레이킹 중심)';
+  return [
+    `다음은 64유형 매운맛 MBTI 테스트에 참여한 ${participants.length}명의 결과입니다.`,
+    `모임 기준은 [${modeDesc}]입니다. 아래 JSON 데이터를 바탕으로:`,
+    '1. 모임 전체 성향 총평 (분위기, 6축 쏠림 특징)',
+    '2. 베스트 케미 & 주의해야 할 상극 조합 및 이유',
+    '3. 현장에서 바로 써먹을 수 있는 아이스브레이킹 질문 3가지',
+    '를 한국어로 재치 있고 읽기 쉽게 정리해 주세요.',
+    '',
+    '```json',
+    JSON.stringify(participants, null, 2),
+    '```'
+  ].join('\n');
+}
+
 async function copyHostJson() {
   const btn = document.getElementById('host-copy-btn');
   const original = btn.textContent;
-  const text = JSON.stringify(hostParticipants, null, 2);
+  const text = buildHostAiPrompt(hostParticipants, hostMode);
 
   try {
     await navigator.clipboard.writeText(text);

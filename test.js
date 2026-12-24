@@ -71,13 +71,20 @@ assert.ok(diff.negPct >= 10 && diff.negPct <= 99);
 assert.ok(same.posPct > diff.posPct);
 assert.ok(diff.negPct > same.negPct);
 
-// 5. normalizeParticipants filters invalid codes & parses string scores
+// 5. normalizeParticipants filters invalid codes, parses string scores, and keeps latest per name
 const norm = sandbox.normalizeParticipants([
   { name: 'Alice', mode: 'work', code: 'intj-oc', scores: '{"EI":-4}', clarity: 80 },
+  { name: ' Alice ', mode: 'friend', code: 'ENFP-AH', scores: { EI: 6 }, clarity: 85 },
   { name: 'Bad', code: 'INVALID' }
 ]);
 assert.equal(norm.length, 1);
-assert.equal(norm[0].code, 'INTJ-OC');
-assert.equal(norm[0].scores.EI, -4);
+assert.equal(norm[0].name, 'Alice');
+assert.equal(norm[0].code, 'ENFP-AH');
+assert.equal(norm[0].scores.EI, 6);
 
-console.log('All 5 checks passed.');
+// 6. buildHostAiPrompt includes mode context and participant JSON
+const promptText = sandbox.buildHostAiPrompt(norm, 'work');
+assert.ok(promptText.includes('직장 동료 모임'));
+assert.ok(promptText.includes('ENFP-AH'));
+
+console.log('All 6 checks passed.');
