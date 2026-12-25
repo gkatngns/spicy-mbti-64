@@ -983,6 +983,45 @@ function buildHostAiPrompt(participants, mode) {
   ].join('\n');
 }
 
+async function clearSheetData() {
+  if (new URLSearchParams(window.location.search).get('demo') === '1') {
+    alert('데모 모드에서는 실제 시트를 비우지 않습니다.');
+    return;
+  }
+
+  const pin = prompt('시트 데이터를 모두 비우려면 호스트 PIN을 입력하세요:');
+  if (!pin || !pin.trim()) return;
+  if (!confirm('정말 Google 시트의 모든 참여자 데이터를 삭제할까요? (되돌릴 수 없습니다)')) return;
+
+  const btn = document.getElementById('host-clear-btn');
+  const original = btn.textContent;
+  btn.disabled = true;
+  btn.textContent = '⏳ 비우는 중...';
+
+  try {
+    const res = await fetch(SHEET_API_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ action: 'clear', pin: pin.trim() })
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json().catch(() => ({}));
+    if (data.ok === false) throw new Error(data.error || 'PIN이 일치하지 않거나 삭제에 실패했습니다.');
+
+    hostParticipants = [];
+    hiddenNames.clear();
+    saveHiddenNames();
+    renderHostDashboard();
+    alert('✅ 시트 데이터가 초기화되었습니다.');
+  } catch (err) {
+    console.error('Sheet clear failed:', err);
+    alert(`⚠️ 시트 초기화 실패: ${err.message}`);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = original;
+  }
+}
+
 async function copyHostJson() {
   const btn = document.getElementById('host-copy-btn');
   const original = btn.textContent;

@@ -94,5 +94,6 @@ assert.ok(promptText.includes('Gemini Canvas'));
 assert.ok(promptText.includes('정체 공개'));
 assert.ok(promptText.includes('닮은꼴 유명 캐릭터'));
 assert.ok(promptText.includes('ENFP-AH'));
+assert.equal(typeof sandbox.clearSheetData, 'function');
 
 console.log('All 6 checks passed.');

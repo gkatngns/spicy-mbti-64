@@ -1298,6 +1298,22 @@ body.host-mode {
   cursor: pointer;
 }
 
+.host-clear-btn {
+  background: var(--card-elevated);
+  color: var(--accent-bright);
+  border: 1px solid rgba(244, 63, 94, 0.38);
+  border-radius: 12px;
+  padding: 8px 12px;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.host-clear-btn:disabled {
+  opacity: 0.6;
+  cursor: wait;
+}
+
 .host-detail-btn {
   background: var(--card-elevated);
   color: var(--blue);
