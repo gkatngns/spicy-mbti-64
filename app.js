@@ -245,10 +245,8 @@ function renderDeepBoxHtml(base, ext) {
   const detail = BASE_DETAIL[base];
   return `
     <div class="deep-row"><b>🔎 성향 해설</b>${escapeHtml(detail.summary)}</div>
-    <div class="deep-row"><b>💬 현실 말버릇</b>${escapeHtml(detail.habit)}</div>
     <div class="deep-row"><b>✨ 핵심 무기</b>${escapeHtml(detail.strength)}</div>
     <div class="deep-row"><b>⚠️ 주의할 함정</b>${escapeHtml(detail.trap)}</div>
-    <div class="deep-row"><b>💡 모임·협업 팁</b>${escapeHtml(detail.tip)}</div>
     <div class="deep-row"><b>🧩 멘탈·소통</b>${escapeHtml(EXT_DESC[ext].trait)}</div>
   `;
 }

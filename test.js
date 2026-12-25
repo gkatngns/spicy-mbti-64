@@ -46,7 +46,7 @@ const get = expr => vm.runInContext(expr, sandbox);
 assert.equal(get('QUESTIONS.length'), 30);
 assert.ok(get('QUESTIONS.every(q => Array.isArray(q.choices) && q.choices.length === 4)'));
 assert.equal(get('Object.keys(BASE_DETAIL).length'), 16);
-assert.ok(get('Object.values(BASE_DETAIL).every(d => d.summary && d.habit && d.strength && d.trap && d.tip)'));
+assert.ok(get('Object.values(BASE_DETAIL).every(d => d.summary && d.strength && d.trap)'));
 const tierTypes = get('TIERS.flatMap(t => t.types)');
 assert.equal(tierTypes.length, 64);
 assert.equal(new Set(tierTypes).size, 64);
