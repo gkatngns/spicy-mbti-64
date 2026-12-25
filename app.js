@@ -113,7 +113,7 @@ function prevQuestion() {
   }
 }
 
-function finishQuiz() {
+function finishQuiz(skipSheet = false) {
   axisResults = AXES_META.map(meta => {
     const indices = [];
     QUESTIONS.forEach((q, idx) => {
@@ -160,10 +160,16 @@ function finishQuiz() {
     clarity: overallClarity
   };
 
+  document.getElementById('start-screen').classList.add('hidden');
   document.getElementById('quiz-screen').classList.add('hidden');
   document.getElementById('result-screen').classList.remove('hidden');
   renderResult();
   window.scrollTo({ top: 0, behavior: 'smooth' });
+
+  if (skipSheet) {
+    document.getElementById('sync-status').textContent = '👀 데모 미리보기';
+    return;
+  }
 
   // Background POST to Google Sheets
   submitResultToSheet(payload);
@@ -1020,5 +1026,9 @@ function escapeHtml(str) {
     document.getElementById('host-dashboard').classList.remove('hidden');
 
     fetchHostData(useDemo);
+  } else if (params.get('demo') === '1') {
+    participantName = '데모 참여자';
+    answers = [2, 2, 1, 2, 1, 1, -2, -1, -2, -1, 2, 1, 2, 1, 2, -1, -2, -1, 1, -1, 2, 1, 2, 1, -1, -2, -1, -2, 1, -1];
+    finishQuiz(true);
   }
 })();
