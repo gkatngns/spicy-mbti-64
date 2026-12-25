@@ -985,18 +985,18 @@ function buildHostAiPrompt(participants, mode) {
 
 async function clearSheetData() {
   if (new URLSearchParams(window.location.search).get('demo') === '1') {
-    alert('데모 모드에서는 실제 시트를 비우지 않습니다.');
+    alert('데모 모드에서는 새 시트를 만들지 않습니다.');
     return;
   }
 
-  const pin = prompt('시트 데이터를 모두 비우려면 호스트 PIN을 입력하세요:');
+  const pin = prompt('기존 데이터를 보관하고 새 시트로 시작하려면 호스트 PIN을 입력하세요:');
   if (!pin || !pin.trim()) return;
-  if (!confirm('정말 Google 시트의 모든 참여자 데이터를 삭제할까요? (되돌릴 수 없습니다)')) return;
+  if (!confirm('기존 시트는 그대로 두고, 새 시트 탭을 만들어 처음부터 시작할까요?')) return;
 
   const btn = document.getElementById('host-clear-btn');
   const original = btn.textContent;
   btn.disabled = true;
-  btn.textContent = '⏳ 비우는 중...';
+  btn.textContent = '⏳ 새 시트 생성 중...';
 
   try {
     const res = await fetch(SHEET_API_URL, {
@@ -1006,16 +1006,16 @@ async function clearSheetData() {
     });
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
     const data = await res.json().catch(() => ({}));
-    if (data.ok === false) throw new Error(data.error || 'PIN이 일치하지 않거나 삭제에 실패했습니다.');
+    if (data.ok === false) throw new Error(data.error || 'PIN이 일치하지 않거나 생성에 실패했습니다.');
 
     hostParticipants = [];
     hiddenNames.clear();
     saveHiddenNames();
     renderHostDashboard();
-    alert('✅ 시트 데이터가 초기화되었습니다.');
+    alert(`✅ 새 시트(${data.sheetName || '신규 탭'})로 전환되었습니다. 기존 시트는 그대로 보관됩니다.`);
   } catch (err) {
     console.error('Sheet clear failed:', err);
-    alert(`⚠️ 시트 초기화 실패: ${err.message}`);
+    alert(`⚠️ 새 시트 전환 실패: ${err.message}`);
   } finally {
     btn.disabled = false;
     btn.textContent = original;
