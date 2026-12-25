@@ -241,6 +241,18 @@ function renderClarityChart() {
   });
 }
 
+function renderDeepBoxHtml(base, ext) {
+  const detail = BASE_DETAIL[base];
+  return `
+    <div class="deep-row"><b>🔎 성향 해설</b>${escapeHtml(detail.summary)}</div>
+    <div class="deep-row"><b>💬 현실 말버릇</b>${escapeHtml(detail.habit)}</div>
+    <div class="deep-row"><b>✨ 핵심 무기</b>${escapeHtml(detail.strength)}</div>
+    <div class="deep-row"><b>⚠️ 주의할 함정</b>${escapeHtml(detail.trap)}</div>
+    <div class="deep-row"><b>💡 모임·협업 팁</b>${escapeHtml(detail.tip)}</div>
+    <div class="deep-row"><b>🧩 멘탈·소통</b>${escapeHtml(EXT_DESC[ext].trait)}</div>
+  `;
+}
+
 function renderResult() {
   const [base, ext] = myCode.split('-');
   const tier = TIERS.find(t => t.types.includes(myCode)) || TIERS[0];
@@ -253,14 +265,7 @@ function renderResult() {
   document.getElementById('res-clarity-summary').textContent = `종합 성향 명확도 ${overallClarity}% · 6개 축 정밀 분석`;
   document.getElementById('res-roast').textContent = BASE_DESC[base][currentMode];
   document.getElementById('res-ext-desc').textContent = EXT_DESC[ext][currentMode];
-
-  const detail = BASE_DETAIL[base];
-  document.getElementById('res-deep-box').innerHTML = `
-    <div class="deep-row"><b>✨ 핵심 무기</b>${escapeHtml(detail.strength)}</div>
-    <div class="deep-row"><b>⚠️ 주의할 함정</b>${escapeHtml(detail.trap)}</div>
-    <div class="deep-row"><b>💡 모임·협업 팁</b>${escapeHtml(detail.tip)}</div>
-    <div class="deep-row"><b>🧩 멘탈·소통</b>${escapeHtml(EXT_DESC[ext].trait)}</div>
-  `;
+  document.getElementById('res-deep-box').innerHTML = renderDeepBoxHtml(base, ext);
 
   document.getElementById('res-btn-friend').classList.toggle('active', currentMode === 'friend');
   document.getElementById('res-btn-work').classList.toggle('active', currentMode === 'work');
@@ -733,12 +738,7 @@ function openParticipantModal(name) {
       <div class="clarity-summary">종합 성향 명확도 ${p.clarity || '-'}%</div>
       <div class="roast-box">${escapeHtml(BASE_DESC[base][p.mode])}</div>
       <p class="ext-desc">${escapeHtml(EXT_DESC[ext][p.mode])}</p>
-      <div class="res-deep-box">
-        <div class="deep-row"><b>✨ 핵심 무기</b>${escapeHtml(detail.strength)}</div>
-        <div class="deep-row"><b>⚠️ 주의할 함정</b>${escapeHtml(detail.trap)}</div>
-        <div class="deep-row"><b>💡 모임·협업 팁</b>${escapeHtml(detail.tip)}</div>
-        <div class="deep-row"><b>🧩 멘탈·소통</b>${escapeHtml(EXT_DESC[ext].trait)}</div>
-      </div>
+      <div class="res-deep-box">${renderDeepBoxHtml(base, ext)}</div>
     </div>
     <div class="axis-detail-grid">${axesHtml}</div>
     <button class="secondary-btn" id="modal-remove-btn">🗑️ 이 참여자를 호스트 보드에서 제외</button>
