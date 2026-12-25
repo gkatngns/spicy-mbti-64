@@ -1,5 +1,5 @@
 // 0. Google Sheets Web App Endpoint
-const SHEET_API_URL = "https://script.google.com/macros/s/AKfycbxIB1hXde6stBKS17qrvG2MbRtKjku-ALNpZs51-a-WHYzyzweTOzJUkn0UX4jgwg8g/exec";
+const SHEET_API_URL = "https://script.google.com/macros/s/AKfycby10I9reEo6QMDkrJERRE1XwWQh55CPLjGCMO7QrDGedH51812U5dRbEN2CG20hcBR3/exec";
 
 // 1. State
 let currentMode = 'friend'; // 'friend' | 'work'
