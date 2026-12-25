@@ -317,10 +317,11 @@ p {
 }
 
 .q-text {
-  font-size: 1.08rem;
+  font-size: 1.14rem;
   font-weight: 800;
-  margin-bottom: 12px;
-  line-height: 1.38;
+  color: #ffffff;
+  margin-bottom: 16px;
+  line-height: 1.44;
   word-break: keep-all;
 }
 
@@ -1203,24 +1204,32 @@ body.host-mode {
 .choice-list {
   display: flex;
   flex-direction: column;
-  gap: 9px;
-  margin-bottom: 12px;
+  gap: 10px;
+  margin-bottom: 14px;
 }
 
 .choice-btn {
   width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
   text-align: left;
-  background: var(--card-elevated);
-  color: var(--text);
-  border: 1.5px solid var(--border);
-  border-radius: 13px;
-  padding: 13px 14px;
-  font-size: 0.91rem;
+  background: #19243d;
+  color: #f1f5f9;
+  border: 1.5px solid rgba(255, 255, 255, 0.14);
+  border-radius: 14px;
+  padding: 14px 15px;
+  font-size: 0.96rem;
   font-weight: 600;
-  line-height: 1.45;
+  line-height: 1.48;
   word-break: keep-all;
   cursor: pointer;
   transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.choice-btn:hover {
+  background: #202e4d;
+  border-color: rgba(56, 189, 248, 0.5);
 }
 
 .choice-btn:active {
@@ -1230,7 +1239,27 @@ body.host-mode {
 .choice-btn.selected {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: #fff;
+  color: #ffffff;
+}
+
+.choice-num {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, 0.1);
+  color: #cbd5e1;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+}
+
+.choice-btn.selected .choice-num {
+  background: var(--accent);
+  color: #ffffff;
 }
 
 /* Rich Deep Result Box */
@@ -1444,6 +1473,49 @@ body.host-mode {
 
 .heatmap-cell:hover {
   outline: 1.5px solid #fff;
+}
+
+.heatmap-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  font-size: 0.76rem;
+  color: var(--muted);
+}
+
+.heatmap-rank-tag {
+  display: block;
+  font-size: 0.66rem;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+.rank-best-1 {
+  background: rgba(52, 211, 153, 0.42) !important;
+  box-shadow: inset 0 0 0 1.5px #34d399;
+}
+
+.rank-best-2 {
+  background: rgba(52, 211, 153, 0.28) !important;
+  box-shadow: inset 0 0 0 1px rgba(52, 211, 153, 0.7);
+}
+
+.rank-best-3 {
+  background: rgba(52, 211, 153, 0.18) !important;
+}
+
+.rank-alert-1 {
+  background: rgba(244, 63, 94, 0.42) !important;
+  box-shadow: inset 0 0 0 1.5px #fb7185;
+}
+
+.rank-alert-2 {
+  background: rgba(244, 63, 94, 0.28) !important;
+  box-shadow: inset 0 0 0 1px rgba(251, 113, 133, 0.7);
+}
+
+.rank-alert-3 {
+  background: rgba(244, 63, 94, 0.18) !important;
 }
 
 .heatmap-detail-box {

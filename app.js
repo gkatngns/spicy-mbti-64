@@ -82,10 +82,10 @@ function renderQuestion(direction) {
   const prevVal = answers[currentIdx];
   const listEl = document.getElementById('choice-list');
   listEl.innerHTML = '';
-  q.choices.forEach(c => {
+  q.choices.forEach((c, idx) => {
     const btn = document.createElement('button');
     btn.className = 'choice-btn' + (prevVal === c.score ? ' selected' : '');
-    btn.textContent = c.text;
+    btn.innerHTML = `<span class="choice-num">${idx + 1}</span><span>${escapeHtml(c.text)}</span>`;
     btn.onclick = () => answerScore(c.score);
     listEl.appendChild(btn);
   });
@@ -847,6 +847,26 @@ function openHostDetail(kind) {
     if (visible.length < 2) {
       body.innerHTML = `<div class="host-placeholder">2명 이상 참여 시 전체 매트릭스가 표시됩니다.</div>`;
     } else {
+      const pairs = [];
+      for (let i = 0; i < visible.length; i++) {
+        for (let j = i + 1; j < visible.length; j++) {
+          const res = computeMatchPair(visible[i].code, visible[j].code, hostMode);
+          pairs.push({ key: `${i}-${j}`, posPct: res.posPct, negPct: res.negPct, net: res.posPct - res.negPct });
+        }
+      }
+      const rankMap = new Map();
+      [...pairs].sort((x, y) => (y.net - x.net) || (y.posPct - x.posPct)).slice(0, 3)
+        .forEach((p, r) => rankMap.set(p.key, { cls: `rank-best-${r + 1}`, tag: `${['🥇', '🥈', '🥉'][r]} ${r + 1}위` }));
+      [...pairs].sort((x, y) => (y.negPct - x.negPct) || (x.posPct - y.posPct)).slice(0, 3)
+        .forEach((p, r) => {
+          if (!rankMap.has(p.key)) rankMap.set(p.key, { cls: `rank-alert-${r + 1}`, tag: `🚨 ${r + 1}위` });
+        });
+
+      const legend = document.createElement('div');
+      legend.className = 'heatmap-legend';
+      legend.innerHTML = '<span>🟩 진한 초록: 베스트 1~3위</span><span>🟥 진한 빨강: 상극 1~3위</span><span>(셀 클릭 시 상세 이유 표시)</span>';
+      body.appendChild(legend);
+
       const scroll = document.createElement('div');
       scroll.className = 'heatmap-scroll';
       const detailBox = document.createElement('div');
@@ -872,10 +892,12 @@ function openHostDetail(kind) {
           } else {
             const res = computeMatchPair(a.code, b.code, hostMode);
             const net = res.posPct - res.negPct;
-            const bg = net >= 20 ? 'rgba(52,211,153,0.22)' : net <= 0 ? 'rgba(244,63,94,0.22)' : 'rgba(56,189,248,0.16)';
-            td.className = 'heatmap-cell';
+            const pairKey = i < j ? `${i}-${j}` : `${j}-${i}`;
+            const rankInfo = rankMap.get(pairKey);
+            const bg = net >= 15 ? 'rgba(52,211,153,0.10)' : net <= 0 ? 'rgba(244,63,94,0.10)' : 'rgba(56,189,248,0.08)';
+            td.className = 'heatmap-cell' + (rankInfo ? ` ${rankInfo.cls}` : '');
             td.style.background = bg;
-            td.innerHTML = `<span style="color:var(--green)">${res.posPct}</span>/<span style="color:var(--accent-bright)">${res.negPct}</span>`;
+            td.innerHTML = `<span style="color:var(--green)">${res.posPct}</span>/<span style="color:var(--accent-bright)">${res.negPct}</span>${rankInfo ? `<span class="heatmap-rank-tag">${rankInfo.tag}</span>` : ''}`;
             td.onclick = () => {
               detailBox.innerHTML = `<b>${escapeHtml(a.name)} (${a.code}) × ${escapeHtml(b.name)} (${b.code})</b> · 💚 ${res.posPct}% / 🔥 ${res.negPct}%<ul class="axis-list" style="margin-top:8px;">${res.details.map(d => `<li>${escapeHtml(d)}</li>`).join('')}</ul>`;
             };
@@ -895,8 +917,8 @@ function openHostDetail(kind) {
 
 function buildHostAiPrompt(participants, mode) {
   const modeDesc = mode === 'work'
-    ? '직장 동료 모임(협업·일정·소통 스타일 중심)'
-    : '친구/동창 모임(텐션·공감·아이스브레이킹 중심)';
+    ? '직장 동료 모임(협업·일정·소통·보고 스타일 중심)'
+    : '친구/동창 모임(텐션·공감·술자리/여행 케미·아이스브레이킹 중심)';
   const axisSummary = participants.length
     ? AXES_META.map((axis, idx) => {
         const charIndex = idx < 4 ? idx : idx + 1;
@@ -906,16 +928,35 @@ function buildHostAiPrompt(participants, mode) {
       }).join(' | ')
     : '데이터 없음';
 
+  const pairs = [];
+  for (let i = 0; i < participants.length; i++) {
+    for (let j = i + 1; j < participants.length; j++) {
+      const a = participants[i];
+      const b = participants[j];
+      const res = computeMatchPair(a.code, b.code, mode);
+      pairs.push({ label: `${a.name}(${a.code}) × ${b.name}(${b.code})`, ...res, net: res.posPct - res.negPct });
+    }
+  }
+  const bestSummary = [...pairs].sort((x, y) => (y.net - x.net) || (y.posPct - x.posPct)).slice(0, 3)
+    .map((p, i) => `${i + 1}위 ${p.label} [케미 ${p.posPct}% / 충돌 ${p.negPct}%]`).join(', ') || '없음';
+  const alertSummary = [...pairs].sort((x, y) => (y.negPct - x.negPct) || (x.posPct - y.posPct)).slice(0, 3)
+    .map((p, i) => `${i + 1}위 ${p.label} [케미 ${p.posPct}% / 충돌 ${p.negPct}%]`).join(', ') || '없음';
+
   return [
-    `다음은 64유형 매운맛 MBTI 테스트에 참여한 ${participants.length}명의 결과입니다.`,
-    `모임 기준: [${modeDesc}]`,
-    `그룹 6축 요약: ${axisSummary}`,
+    '당신은 모임·조직 심리 분석과 유쾌한 팩폭에 능한 전문 진행자(MC)입니다.',
+    `아래는 64유형 매운맛 MBTI 테스트에 참여한 ${participants.length}명의 실제 결과입니다.`,
     '',
-    '아래 JSON 데이터를 바탕으로 다음 4가지를 한국어로 풍성하고 재치 있게 작성해 주세요:',
-    '1. 모임 전체 캐릭터 총평 (분위기, 6축 쏠림이 만드는 집단 성향)',
-    '2. 참여자 개인별 한 줄 캐릭터 요약 & 모임 내 추천 역할',
-    '3. 베스트 케미 조합 & 주의해야 할 상극 조합(구체적 이유와 자리 배치/협업 팁)',
-    '4. 이 멤버들이 모였을 때 바로 분위기가 터지는 아이스브레이킹 질문 3가지',
+    `[모임 기준] ${modeDesc}`,
+    `[그룹 6축 분포] ${axisSummary}`,
+    `[사전 계산 베스트 TOP 3] ${bestSummary}`,
+    `[사전 계산 상극 TOP 3] ${alertSummary}`,
+    '',
+    '위 데이터를 바탕으로 현장에서 바로 띄워놓고 웃으며 볼 수 있는 **모임 종합 분석 리포트**를 한국어로 풍성하고 재치 있게 작성해 주세요:',
+    '1. **이 모임의 한 줄 별명 & 집단 캐릭터 총평**: 6축 쏠림(특히 E/I, T/F, A/O, H/C) 때문에 이 모임에서 필연적으로 벌어지는 웃긴 상황 묘사',
+    '2. **참여자 전원 캐릭터 카드 (Markdown 표)**: 이름 | 64유형 | 찰떡 별명 | 모임 내 맡을 역할 | 건드리면 안 되는 버튼(트리거)',
+    '3. **베스트 케미 & 절대 상극 현실 대사극**: TOP 3 조합들이 실제로 대화할 때 나올 법한 현실 대사/에피소드를 2~3줄씩 맛깔나게 재구성',
+    '4. **추천 자리 배치 / 팀 빌딩 & 아이스브레이킹 미션 3가지**: 이 멤버 구성에 딱 맞춘 구체적인 질문이나 밸런스 게임',
+    '5. **시각화 차트 함께 출력**: 가능한 환경(Canvas/코드 실행)이라면 6축 분포 막대그래프와 상성 네트워크/히트맵을 차트 이미지로 함께 그려주고, 일반 채팅이라면 Mermaid 관계도(`flowchart LR`)와 Markdown 표로 한눈에 보이게 정리해 주세요.',
     '',
     '```json',
     JSON.stringify(participants, null, 2),
