@@ -91,6 +91,7 @@ assert.ok(promptText.includes('그룹 6축 분포'));
 assert.ok(promptText.includes('사전 계산 베스트 TOP 3'));
 assert.ok(promptText.includes('Gemini Canvas'));
 assert.ok(promptText.includes('정체 공개'));
+assert.ok(promptText.includes('닮은꼴 유명 캐릭터'));
 assert.ok(promptText.includes('ENFP-AH'));
 
 console.log('All 6 checks passed.');
